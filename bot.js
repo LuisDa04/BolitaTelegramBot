@@ -3823,7 +3823,7 @@ bot.action('bet_override_accept', async (ctx) => {
         });
         if (!limitCheckBot.ok) {
             // Re-validar con datos frescos de BD para obtener el monto admisible actualizado
-            const freshCheck = await validateBetLimits(clamped.items, betType, {
+            const freshCheck = await validateBetLimits(items, betType, {
                 max_cup: exceedData?.maxCup,
                 max_usd: exceedData?.maxUsd
             }, { userId: uid, sessionId, excludeBetId: null });
