@@ -6760,7 +6760,7 @@ app.post('/api/admin/users/:telegramId/send-message', async (req, res) => {
         if (!isAdmin(requesterId)) {
             const { data: senderData } = await supabase.from('users').select('first_name, username').eq('telegram_id', requesterId).single();
             const { data: targetData } = await supabase.from('users').select('first_name, username').eq('telegram_id', targetUserId).maybeSingle();
-            const responderName = senderData?.username ? `@${escapeHTML(senderData.username)}` : escapeHTML(senderData?.first_name || 'Sub-Admin');
+            const responderName = senderData?.username ? `@${escapeHTML(senderData.username)}` : `${escapeHTML(senderData?.first_name || 'Sub-Admin')} (${requesterId})`;
             const targetName = targetData?.first_name || `ID ${targetUserId}`;
             const targetUsername = targetData?.username ? ` @${escapeHTML(targetData.username)}` : '';
             for (const adminId of ADMIN_IDS) {
@@ -6966,7 +6966,7 @@ app.post('/api/admin/users/:telegramId/send-file', async (req, res) => {
         try {
             const { data: senderData } = await supabase.from('users').select('first_name, username').eq('telegram_id', requesterId).single();
             const { data: targetData } = await supabase.from('users').select('first_name, username').eq('telegram_id', targetUserId).maybeSingle();
-            const responderName = senderData?.username ? `@${escapeHTML(senderData.username)}` : escapeHTML(senderData?.first_name || 'Sub-Admin');
+            const responderName = senderData?.username ? `@${escapeHTML(senderData.username)}` : `${escapeHTML(senderData?.first_name || 'Sub-Admin')} (${requesterId})`;
             const targetName = targetData?.first_name || `ID ${targetUserId}`;
             const targetUsername = targetData?.username ? ` @${escapeHTML(targetData.username)}` : '';
             const summary = results.map(r =>
