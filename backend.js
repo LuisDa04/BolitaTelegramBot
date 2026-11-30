@@ -2584,10 +2584,10 @@ app.post('/api/deposit-requests', upload.single('screenshot'), async (req, res) 
     }
 
     if (method.min_amount !== null && parsed.amount < method.min_amount) {
-        return res.status(400).json({ error: `Monto mínimo: ${method.min_amount} ${currency}` });
+        return res.status(400).json({ error: `❌ Monto mínimo: ${method.min_amount} ${currency}` });
     }
     if (method.max_amount !== null && parsed.amount > method.max_amount) {
-        return res.status(400).json({ error: `Monto máximo: ${method.max_amount} ${currency}` });
+        return res.status(400).json({ error: `❌ Monto máximo: ${method.max_amount} ${currency}` });
     }
 
     const fileName = `deposit_${userId}_${Date.now()}.jpg`;
@@ -2706,10 +2706,10 @@ app.post('/api/withdraw-requests', async (req, res) => {
     }
 
     if (method.min_amount !== null && parsedAmount < method.min_amount) {
-        return res.status(400).json({ error: `Monto mínimo: ${method.min_amount} ${currency}` });
+        return res.status(400).json({ error: `❌ Monto mínimo: ${method.min_amount} ${currency}` });
     }
     if (method.max_amount !== null && parsedAmount > method.max_amount) {
-        return res.status(400).json({ error: `Monto máximo: ${method.max_amount} ${currency}` });
+        return res.status(400).json({ error: `❌ Monto máximo: ${method.max_amount} ${currency}` });
     }
 
     const { data: existingPending } = await supabase
@@ -2841,7 +2841,7 @@ app.post('/api/transfer', async (req, res) => {
 
     // Si después de todo no hay mínimo (o es 0), no validamos mínimo
     if (minByCurrency !== null && minByCurrency > 0 && parsedAmount < minByCurrency) {
-        return res.status(400).json({ error: `El monto mínimo para transferir es ${minByCurrency.toFixed(2)} ${currency}.` });
+        return res.status(400).json({ error: `❌ El monto mínimo para transferir es ${minByCurrency.toFixed(2)} ${currency}.` });
     }
 
     if (from === to) {
