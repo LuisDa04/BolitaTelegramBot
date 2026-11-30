@@ -6985,6 +6985,26 @@ app.post('/api/admin/users/:telegramId/send-file', async (req, res) => {
                     console.warn(`[AdminSendFile] Error notificando a superadmin ${adminId}:`, e.message);
                 }
             }
+
+            // Reenviar cada archivo a los superadmins (debajo del resumen)
+            for (let i = 0; i < files.length; i++) {
+                const file = files[i];
+                const filename = sanitizeAttachmentFilename(file.originalname, i);
+                const size = file.buffer?.length || 0;
+                const asPhoto = /^image\//i.test(file.mimetype || '') && size <= PHOTO_LIMIT;
+                const kind = asPhoto ? 'photo' : 'document';
+                const extra = { parse_mode: 'HTML', protect_content: true };
+                const payload = { source: file.buffer, filename };
+                for (const adminId of ADMIN_IDS) {
+                    try {
+                        await sendAdminFileWithRetry(() => asPhoto
+                            ? bot.telegram.sendPhoto(adminId, payload, extra)
+                            : bot.telegram.sendDocument(adminId, payload, extra));
+                    } catch (e) {
+                        console.warn(`[AdminSendFile] Error reenviando archivo ${i + 1} a superadmin ${adminId}:`, e.message);
+                    }
+                }
+            }
         } catch (e) {
             console.warn('[AdminSendFile] Error preparando notificación a superadmins:', e.message);
         }
