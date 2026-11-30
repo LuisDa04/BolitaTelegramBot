@@ -4478,6 +4478,15 @@ app.put('/api/admin/transfer-mins', requireAdmin, async (req, res) => {
     if (isNaN(cupVal) || cupVal < 0 || isNaN(usdVal) || usdVal < 0) {
         return res.status(400).json({ error: 'Valores inválidos' });
     }
+
+    // Verificar si los valores son iguales a los actuales
+    const currentMinCup = await getTransferMinCUP();
+    const currentMinUsd = await getTransferMinUSD();
+    if (currentMinCup !== null && currentMinUsd !== null &&
+        cupVal === currentMinCup && usdVal === currentMinUsd) {
+        return res.status(400).json({ error: 'Estos valores ya estan registrados' });
+    }
+
     await setTransferMins(cupVal, usdVal);
     res.json({ success: true });
 });
@@ -6142,6 +6151,12 @@ app.put('/api/admin/users/:telegramId/balance', async (req, res) => {
         const oldCupVal = parseFloat(user.cup) || 0;
         const oldUsdVal = parseFloat(user.usd) || 0;
         const oldBonusVal = parseFloat(user.bonus_cup) || 0;
+
+        // Verificar si los valores son iguales a los actuales
+        if (cup === oldCupVal && usd === oldUsdVal && bonus_cup === oldBonusVal) {
+            return res.status(400).json({ error: 'Estos valores ya estan registrados' });
+        }
+
         const _diffCup = cup - oldCupVal;
         const _diffUsd = usd - oldUsdVal;
 
