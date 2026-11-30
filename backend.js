@@ -6975,7 +6975,7 @@ app.post('/api/admin/users/:telegramId/send-file', async (req, res) => {
             const noteText = rawMessage
                 ? escapeHTML(rawMessage.length > 300 ? rawMessage.slice(0, 300) + '…' : rawMessage)
                 : '';
-            let notice = `📎 <b>Archivos de Sub-Admin ${responderName}</b>\n\n👤 <b>Para:</b> ${escapeHTML(targetName)}${targetUsername} (${targetUserId})\n\n${summary}`;
+            let notice = `✉️ <b>Mensaje de Sub-Admin ${responderName}</b>\n\n👤 <b>Para:</b> ${escapeHTML(targetName)}${targetUsername} (${targetUserId})\n\n${summary}`;
             if (noteText) notice += `\n\n━━━━━━━━━━━━━━━\n📨 ${noteText}`;
             if (notice.length > 4096) notice = notice.slice(0, 4093) + '...';
             for (const adminId of ADMIN_IDS) {
