@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vista previa aislada · Selector de captura (Depósitos)</title>
+<style>
+    /* ---- Autónomo: sin Tailwind, sin CDN, sin red ---- */
+    * { box-sizing: border-box; }
+
+    html, body { height: 100%; }
+
+    body {
+        margin: 0;
+        min-height: 100vh;
+        padding: 28px 16px 48px;
+        font-family: 'Segoe UI', 'Poppins', system-ui, -apple-system, sans-serif;
+        color: #fff;
+        background-color: #1a1e2c;
+        background-image:
+            radial-gradient(900px 500px at 15% -10%, rgba(0, 255, 255, 0.10), transparent 60%),
+            radial-gradient(700px 420px at 110% 10%, rgba(99, 102, 241, 0.16), transparent 65%),
+            linear-gradient(145deg, #1a1e2c 0%, #2d3349 100%);
+        background-attachment: fixed;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+    }
+
+    /* Fallback de ocultamiento igual al de app.html */
+    .hidden { display: none !important; }
+
+    .preview-note {
+        align-self: center;
+        margin: 0 0 18px;
+        padding: 6px 14px;
+        border-radius: 999px;
+        font-size: 11px;
+        letter-spacing: .14em;
+        text-transform: uppercase;
+        color: rgba(255, 255, 255, 0.62);
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .preview-caption {
+        max-width: 420px;
+        margin: 14px auto 0;
+        font-size: 11px;
+        line-height: 1.5;
+        text-align: center;
+        color: rgba(255, 255, 255, 0.45);
+    }
+
+    .glass-card {
+        width: 100%;
+        max-width: 420px;
+        padding: 22px 20px 24px;
+        background: rgba(255, 255, 255, 0.10);
+        -webkit-backdrop-filter: blur(12px);
+        backdrop-filter: blur(12px);
+        border: 1px solid rgba(255, 255, 255, 0.20);
+        border-radius: 24px;
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+    }
+
+    .section-title {
+        margin: 0 0 12px;
+        font-size: 17px;
+        font-weight: 600;
+        letter-spacing: .01em;
+    }
+
+    /* ---- Selector de método (simulado) ---- */
+    .select {
+        width: 100%;
+        padding: 12px;
+        margin-bottom: 12px;
+        border-radius: 12px;
+        font-size: 14px;
+        color: #fff;
+        background-color: #1f2937;
+        border: 1px solid #6366f1;
+        appearance: none;
+        -webkit-appearance: none;
+        background-image: linear-gradient(45deg, transparent 50%, #a5b4fc 50%),
+                          linear-gradient(135deg, #a5b4fc 50%, transparent 50%);
+        background-position: calc(100% - 18px) 50%, calc(100% - 13px) 50%;
+        background-size: 5px 5px, 5px 5px;
+        background-repeat: no-repeat;
+    }
+    .select:focus { outline: 2px solid rgba(99, 102, 241, 0.55); outline-offset: 1px; }
+
+    .method-info {
+        display: none;
+        margin-bottom: 10px;
+        padding: 10px 12px;
+        border-radius: 12px;
+        font-size: 12px;
+        line-height: 1.5;
+        color: #d1d5db;
+        background: rgba(31, 41, 55, 0.75);
+        border: 1px solid rgba(99, 102, 241, 0.35);
+    }
+    .method-info.visible { display: block; }
+    .method-info strong { color: #fff; }
+
+    .method-limits {
+        margin-bottom: 10px;
+        font-size: 12px;
+        color: #9ca3af;
+    }
+
+    /* ---- Bloque de captura (objeto del cambio) ---- */
+    .mb-3 { margin-bottom: 12px; }
+
+    .attach-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+
+    .btn-attach {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        flex: 0 0 auto;
+        padding: 8px 16px;
+        border: none;
+        border-radius: 12px;
+        font-size: 14px;
+        font-weight: 600;
+        color: #fff;
+        background-color: #2563eb;      /* blue-600, el azul del selector nativo antiguo */
+        cursor: pointer;
+        transition: background-color .15s ease, transform .1s ease;
+    }
+    .btn-attach:hover { background-color: #1d4ed8; }
+    .btn-attach:active { transform: scale(.98); }
+
+    /* Fila/chip del archivo adjunto */
+    .file-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        max-width: 100%;
+        padding: 8px 12px;
+        border-radius: 8px;
+        background: rgba(55, 65, 81, 0.60); /* gray-700/60 */
+    }
+
+    .send-file-name {
+        min-width: 0;
+        font-size: 12px;
+        color: #e5e7eb;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .btn-remove {
+        flex: 0 0 auto;
+        min-height: 36px;
+        padding: 8px 12px;
+        border: none;
+        border-radius: 8px;
+        font-size: 12px;
+        font-weight: 600;
+        color: #fff;
+        background-color: #115e59;      /* teal-800 */
+        cursor: pointer;
+        transition: background-color .15s ease;
+    }
+    .btn-remove:hover { background-color: #0f766e; }
+
+    /* ---- Monto + CTA ---- */
+    .input-amount {
+        width: 100%;
+        padding: 12px;
+        margin-bottom: 12px;
+        border-radius: 12px;
+        font-size: 14px;
+        color: #fff;
+        background-color: #1f2937;
+        border: 1px solid #6366f1;
+    }
+    .input-amount::placeholder { color: #9ca3af; }
+    .input-amount:focus { outline: 2px solid rgba(99, 102, 241, 0.55); outline-offset: 1px; }
+
+    .btn-submit {
+        width: 100%;
+        padding: 13px 16px;
+        border: none;
+        border-radius: 12px;
+        font-size: 15px;
+        font-weight: 600;
+        color: #fff;
+        background-color: #4f46e5;
+        cursor: pointer;
+        transition: background-color .15s ease;
+    }
+    .btn-submit:hover { background-color: #4338ca; }
+
+    @media (max-width: 360px) {
+        body { padding: 18px 10px 36px; }
+        .glass-card { padding: 18px 14px 20px; }
+        .btn-attach { font-size: 13px; padding: 8px 13px; }
+        .file-row { padding: 7px 9px; }
+        .btn-remove { font-size: 11px; }
+    }
+</style>
+</head>
+<body>
+
+    <p class="preview-note">Vista previa aislada</p>
+
+    <div class="glass-card">
+        <h4 class="section-title">📥 Recargar saldo</h4>
+
+        <select id="depositMethodSelect" class="select" onchange="onMethodPreviewChange()">
+            <option value="">Selecciona método...</option>
+            <option value="transfermovil">Transfermóvil (CUP)</option>
+            <option value="usdt">USDT TRC20</option>
+        </select>
+
+        <div id="depositMethodInfo" class="method-info">
+            <strong>Datos de ejemplo:</strong> envía el monto exacto y adjunta la captura del comprobante.
+        </div>
+
+        <div id="depositMethodLimits" class="method-limits">Mínimo 100 CUP · Máximo 50 000 CUP</div>
+
+        <!-- Bloque en revisión: selector de captura -->
+        <div class="mb-3">
+            <input type="file" id="depositScreenshot" accept="image/*" class="hidden" onchange="onDepositScreenshotChange(event)">
+            <div class="attach-row">
+                <button type="button" id="depositScreenshotBtn" class="btn-attach"
+                    onclick="handleDepositScreenshotClick()">📎 Adjuntar archivo</button>
+                <div id="depositScreenshotRow" class="hidden file-row">
+                    <span id="depositScreenshotName" class="send-file-name" aria-live="polite"></span>
+                    <button type="button" id="depositScreenshotRemoveBtn" class="btn-remove"
+                        onclick="handleDepositScreenshotRemove()" aria-label="Quitar captura adjunta">✕ Quitar</button>
+                </div>
+            </div>
+        </div>
+
+        <input type="text" id="depositAmount" placeholder="Monto (ej: 500 CUP, 10 USDT, 100 TRX)" class="input-amount">
+
+        <button id="submitDepositBtn" class="btn-submit" onclick="onSubmitPreview()">Enviar solicitud</button>
+    </div>
+
+    <p class="preview-caption">
+        Misma estructura y handlers que <code>app.html</code>. El botón azul nunca cambia de texto, color ni tamaño;
+        al adjuntar aparece el chip con el nombre y “✕ Quitar”. Volver a adjuntar reemplaza la captura y cancelar el
+        diálogo no pierde el adjunto.
+    </p>
+
+<script>
+    // Copia de los handlers de app.html (misma lógica y mismos ids)
+    // Fuente de verdad del adjunto: el File elegido sobrevive a limpiar el input
+    // (p. ej. si el usuario cancela el diálogo del selector).
+    var pendingDepositScreenshotFile = null;
+
+    function resetDepositScreenshot() {
+        var input = document.getElementById('depositScreenshot');
+        var row = document.getElementById('depositScreenshotRow');
+        var name = document.getElementById('depositScreenshotName');
+        pendingDepositScreenshotFile = null;
+        if (input) input.value = '';
+        if (name) {
+            name.textContent = '';
+            name.removeAttribute('title');
+        }
+        if (row) row.classList.add('hidden');
+    }
+
+    function onDepositScreenshotChange(event) {
+        var f = (event.target.files && event.target.files[0]) || null;
+        pendingDepositScreenshotFile = f;
+        var row = document.getElementById('depositScreenshotRow');
+        var name = document.getElementById('depositScreenshotName');
+        if (!f) {
+            resetDepositScreenshot();
+            return;
+        }
+        // Mostrar la fila antes de escribir el nombre para que la región
+        // aria-live esté visible cuando se anuncie el archivo.
+        if (row) row.classList.remove('hidden');
+        if (name) {
+            name.textContent = 'Archivo: ' + f.name;
+            name.title = f.name;
+        }
+    }
+
+    function handleDepositScreenshotClick() {
+        var input = document.getElementById('depositScreenshot');
+        if (!input) return;
+        // No se borra el adjunto pendiente: solo el valor, para poder re-elegir
+        // la misma imagen. Si se cancela el diálogo, el pendiente sigue válido.
+        input.value = '';
+        input.click();
+    }
+
+    function handleDepositScreenshotRemove() {
+        resetDepositScreenshot();
+        var btn = document.getElementById('depositScreenshotBtn');
+        if (btn) btn.focus();
+    }
+
+    // Expuestos igual que en app.html (los atributos inline los necesitan)
+    window.resetDepositScreenshot = resetDepositScreenshot;
+    window.onDepositScreenshotChange = onDepositScreenshotChange;
+    window.handleDepositScreenshotClick = handleDepositScreenshotClick;
+    window.handleDepositScreenshotRemove = handleDepositScreenshotRemove;
+
+    // Sólo para la preview: cambio de método simulado
+    function onMethodPreviewChange() {
+        var value = document.getElementById('depositMethodSelect').value;
+        var info = document.getElementById('depositMethodInfo');
+        var limits = document.getElementById('depositMethodLimits');
+        if (!value) {
+            info.classList.remove('visible');
+            limits.textContent = 'Selecciona un método para ver los límites';
+            return;
+        }
+        info.classList.add('visible');
+        limits.textContent = value === 'usdt'
+            ? 'Mínimo 1 USDT · Máximo 500 USDT'
+            : 'Mínimo 100 CUP · Máximo 50 000 CUP';
+    }
+
+    function onSubmitPreview() {
+        var file = pendingDepositScreenshotFile || document.getElementById('depositScreenshot').files[0];
+        var amount = document.getElementById('depositAmount').value.trim();
+        if (!file || !amount) {
+            // En la app real esto es un iziToast.warning(...)
+            window.alert(!file ? 'Por favor, adjunta la captura de pantalla' : 'Completa todos los campos');
+            return;
+        }
+        document.getElementById('depositAmount').value = '';
+        resetDepositScreenshot();
+        window.alert('Solicitud simulada enviada (la preview no llama al backend).');
+    }
+
+    onMethodPreviewChange();
+</script>
+</body>
+</html>
