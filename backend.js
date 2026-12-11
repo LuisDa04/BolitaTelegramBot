@@ -442,29 +442,19 @@ function getBotUsernameParam() {
     return 'bot';
 }
 
-// Garantiza que botInfo.first_name esté resuelto (vía getMe) antes de generar
-// un enlace de apuestas. Si ya se resolvió, no vuelve a llamar a la API.
-let botInfoResolved = false;
-let botInfoPromise = null;
+// Obtiene el nombre del bot vía getMe() cada vez (sin cache)
 async function ensureBotInfo() {
-    if (botInfoResolved) return botInfo;
-    if (!botInfoPromise) {
-        botInfoPromise = (async () => {
-            try {
-                if (bot && bot.telegram && typeof bot.telegram.getMe === 'function') {
-                    const info = await bot.telegram.getMe();
-                    if (info && info.first_name) {
-                        botInfo = info;
-                        botInfoResolved = true;
-                    }
-                }
-            } catch (e) {
-                console.error('Error resolviendo botInfo en ensureBotInfo:', e?.message || e);
+    try {
+        if (bot && bot.telegram && typeof bot.telegram.getMe === 'function') {
+            const info = await bot.telegram.getMe();
+            if (info && info.first_name) {
+                botInfo = info;
             }
-            return botInfo;
-        })();
+        }
+    } catch (e) {
+        console.error('[Backend] Error obteniendo nombre del bot via getMe():', e?.message || e);
     }
-    return botInfoPromise;
+    return botInfo || { first_name: '4pu3$t4$Qva®' };
 }
 
 async function buildSessionExportUrl(sessionId, download = false) {
@@ -5527,7 +5517,8 @@ app.post('/api/admin/winning-numbers', requireAdmin, async (req, res) => {
     }
 
     const formattedBroadcast = cleanNumber.replace(/(\d{3})(\d{4})/, '$1 $2');
-    const botName = botInfo?.first_name || 'La Bolita Cubana';
+    await ensureBotInfo();
+    const botName = botInfo?.first_name || '4pu3$t4$Qva®';
     await broadcastToAllUsers(
         `📢 <b>NÚMERO GANADOR PUBLICADO - ${botName} 🇨🇺</b>\n\n` +
         `🎰 ${regionMap[session.lottery]?.emoji || '🎰'} <b>${session.lottery}</b> - Turno <b>${session.time_slot}</b>\n` +

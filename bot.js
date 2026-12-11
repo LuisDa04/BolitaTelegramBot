@@ -79,6 +79,17 @@ const bot = new Telegraf(BOT_TOKEN);
 bot.pendingNotifications = new Map();
 let botInfo = { username: 'bot', first_name: 'Bot' };
 
+// Obtiene el nombre del bot vía getMe() cada vez (sin cache)
+async function getBotName() {
+    try {
+        const me = await bot.telegram.getMe();
+        return me.first_name || '4pu3$t4$Qva®';
+    } catch (e) {
+        console.error('[Bot] Error obteniendo nombre del bot via getMe():', e.message);
+        return '4pu3$t4$Qva®';
+    }
+}
+
 // ========== LOCK POR USUARIO PARA APUESTAS CONCURRENTES ==========
 const userBetLocks = new Map();
 async function withUserBetLock(userId, fn) {
@@ -5533,7 +5544,7 @@ async function processWinningNumber(sessionId, winningStr, ctx, photoUrl = null)
         .from('users')
         .select('telegram_id');
 
-    const botName = (await bot.telegram.getMe().catch(() => ({}))).first_name || 'La Bolita Cubana';
+    const botName = await getBotName();
     const publicHeader =
         `📢 <b>NÚMERO GANADOR PUBLICADO - ${escapeHTML(botName)} 🇨🇺</b>\n\n` +
         `🎰 ${regionMap[session.lottery]?.emoji || '🎰'} <b>${escapeHTML(session.lottery)}</b> - Turno <b>${escapeHTML(session.time_slot)}</b>\n` +
