@@ -169,19 +169,23 @@ async function killBotPendingsByCanon(userId, canonSet, sessionId = null, betTyp
                         const entryCanon = entry?.canon ? new Set(entry.canon) : null;
                         if (!entryCanon || entryCanon.size === 0) continue;
                         if (setsIntersect(canonSet, entryCanon)) {
-                            // Editar mensaje
-                            try {
-                                if (botRef.telegram && entry.chatId && entry.messageId) {
-                                    await botRef.telegram.editMessageText(entry.chatId, entry.messageId, undefined, String.fromCharCode(10060) + ' Esta apuesta ya fue completada desde la Web-App.', { reply_markup: { inline_keyboard: [] } });
-                                }
-                            } catch (e) {}
-                            botRef.pendingLimitModals.delete(key);
+                            // Calcular números restantes en el modal del bot que NO están en canonSet de la web
+                            const remainingCanon = new Set([...entryCanon].filter(x => !canonSet.has(x)));
+
+                            if (remainingCanon.size === 0) {
+                                // TODOS los números fueron completados por web -> eliminar modal con mensaje
+                                await editMessageToCompleted(entry.chatId, entry.messageId, botRef);
+                                botRef.pendingLimitModals.delete(key);
+                            } else {
+                                // HAY números restantes -> ACTUALIZAR modal para mostrar solo los restantes
+                                await updateBotModalToRemaining(entry.chatId, entry.messageId, remainingCanon, entry, botRef, sessionId, uidNum, key);
+                            }
                         }
                     } catch (e) {}
                 }
             }
         } catch (e) {}
-        // Limpiar sesiones del bot
+        // Limpiar sesiones del bot (solo para números completados, no para los restantes)
         try {
             if (botRef.localSession && typeof botRef.localSession.getSession === 'function') {
                 // Intentar claves comunes
@@ -213,6 +217,124 @@ async function killBotPendingsByCanon(userId, canonSet, sessionId = null, betTyp
             }
         } catch (e) {}
     } catch (e) {}
+}
+
+// Edita el mensaje del modal a "completada desde la Web-App" y quita los botones
+async function editMessageToCompleted(chatId, messageId, botRef) {
+    try {
+        if (botRef.telegram && chatId && messageId) {
+            await botRef.telegram.editMessageText(chatId, messageId, undefined, String.fromCharCode(10060) + ' Esta apuesta ya fue completada desde la Web-App.', { reply_markup: { inline_keyboard: [] } });
+        }
+    } catch (e) {}
+}
+
+// Actualiza el modal del bot para mostrar solo los números restantes
+async function updateBotModalToRemaining(chatId, messageId, remainingCanon, entry, botRef, sessionId, uidNum, modalKey) {
+    try {
+        if (!botRef.localSession || typeof botRef.localSession.getSession !== 'function') return;
+        if (!sessionId) return;
+
+        // Buscar la sesión del usuario
+        const candidates = [sessionId + ':' + uidNum, uidNum + ':' + uidNum];
+        let sess = null;
+        let sessKey = null;
+        for (const cKey of candidates) {
+            try {
+                const s = botRef.localSession.getSession(cKey);
+                if (s) { sess = s; sessKey = cKey; break; }
+            } catch (e) {}
+        }
+        if (!sess) return;
+
+        // Determinar qué override usar según el tipo de modal
+        const isBetOverride = entry.type === 'bet_override';
+        const overrideKey = isBetOverride ? 'pendingBetOverride' : 'pendingMaxedOverride';
+        const override = sess[overrideKey];
+        if (!override) return;
+
+        // Filtrar items para mantener solo los números restantes
+        const betType = override.betType || entry.betType;
+        const filteredItems = override.items.filter(item => {
+            const num = betType === 'parle'
+                ? (typeof normalizeParleValue === 'function' ? normalizeParleValue(item.numero) : item.numero)
+                : item.numero;
+            return remainingCanon.has(String(num).trim());
+        });
+
+        if (filteredItems.length === 0) {
+            // No quedan items válidos, eliminar modal
+            await editMessageToCompleted(chatId, messageId, botRef);
+            botRef.pendingLimitModals.delete(modalKey);
+            delete sess[overrideKey];
+            if (typeof botRef.localSession.saveSession === 'function') {
+                await botRef.localSession.saveSession(sessKey, sess);
+            }
+            return;
+        }
+
+        // Actualizar el override en la sesión con los items filtrados
+        override.items = filteredItems;
+        override.canon = Array.from(remainingCanon);
+        if (typeof botRef.localSession.saveSession === 'function') {
+            await botRef.localSession.saveSession(sessKey, sess);
+        }
+
+        // Actualizar el canon en pendingLimitModals
+        entry.canon = Array.from(remainingCanon);
+
+        // Recalcular el texto del modal según el tipo
+        let newText = '';
+        if (isBetOverride) {
+            // Modal de recorte/omisión (bet_override)
+            const admissibleLines = admissibleLinesForNumbers(filteredItems, betType, override.exceedData);
+            const isSingleOne = admissibleLines.length === 1
+                && /:\s*1\.00 (CUP|USD)\.$/.test(admissibleLines[0]);
+            const question = isSingleOne ? '¿Deseas apostárselo?' : '¿Deseas apostárselos?';
+            const admissibleLine = admissibleLines.length > 0 ? `\n\n${admissibleLines.join('\n')}` : '';
+            newText = `${override.error}${admissibleLine}\n${question}`;
+        } else {
+            // Modal de números al máximo (bet_maxed)
+            const maxed = maxedExceeders(override.exceedData, null);
+            // Filtrar maxed para solo incluir números que están en remainingCanon
+            const filteredMaxed = {
+                cup: maxed.cup.filter(n => remainingCanon.has(String(n))),
+                usd: maxed.usd.filter(n => remainingCanon.has(String(n)))
+            };
+            const maxedText = maxedNoticeText(betType, filteredMaxed, override.exceedData, { esEdicion: false });
+            if (maxedText) {
+                newText = maxedText;
+            } else {
+                // Si no hay números maxed en los restantes, volver al flujo normal de límite
+                const admissibleLines = admissibleLinesForNumbers(filteredItems, betType, override.exceedData);
+                const isSingleOne = admissibleLines.length === 1
+                    && /:\s*1\.00 (CUP|USD)\.$/.test(admissibleLines[0]);
+                const question = isSingleOne ? '¿Deseas apostárselo?' : '¿Deseas apostárselos?';
+                const admissibleLine = admissibleLines.length > 0 ? `\n\n${admissibleLines.join('\n')}` : '';
+                newText = `${override.error}${admissibleLine}\n${question}`;
+            }
+        }
+
+        // Editar el mensaje en Telegram
+        if (botRef.telegram && chatId && messageId) {
+            const omitLabel = betType === 'centena' ? '❌ No, omitirla(s)' : '❌ No, omitirlo(s)';
+            const acceptLabel = isBetOverride ? '✅ Sí, apostar' : '✅ Sí, continuar';
+            const callbackReject = isBetOverride ? 'bet_override_reject' : 'bet_maxed_abort';
+            const callbackAccept = isBetOverride ? 'bet_override_accept' : 'bet_maxed_accept';
+            await botRef.telegram.editMessageText(chatId, messageId, undefined, newText, {
+                reply_markup: {
+                    inline_keyboard: [[
+                        { text: omitLabel, callback_data: callbackReject },
+                        { text: acceptLabel, callback_data: callbackAccept }
+                    ]]
+                }
+            });
+        }
+    } catch (e) {
+        console.error('[Backend] Error actualizando modal a números restantes:', e);
+        // En caso de error, fallback: eliminar modal con mensaje de completado
+        try { await editMessageToCompleted(chatId, messageId, botRef); } catch (e2) {}
+        try { botRef.pendingLimitModals.delete(modalKey); } catch (e2) {}
+    }
 }
 
 function isAdmin(userId) {
