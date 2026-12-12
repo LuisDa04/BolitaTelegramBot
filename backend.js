@@ -3189,6 +3189,7 @@ const closeBotLimitModal = async (telegramUserId, ctx = {}) => {
 
         // Match contextual: si hay evidencia de no-relación, no tocar el modal ajeno.
         if (!ctx.force) {
+            if (ctx.sessionId && pending.sessionId && String(ctx.sessionId) !== String(pending.sessionId)) return;
             const hasCtx = ctx.lottery || ctx.betType || ctx.canonSet;
             if (hasCtx) {
                 if (ctx.betType && pending.betType && String(ctx.betType) !== String(pending.betType)) return;
@@ -3352,7 +3353,7 @@ app.post('/api/bets', async (req, res) => {
             const nothingToApply = (clampedNoop.totalCUP <= 0 && clampedNoop.totalUSD <= 0)
                 || betTotalsEqual(betTotalsByNum(clampedNoop.items, betType), betTotalsByNum(existingBet.items, betType));
             if (nothingToApply) {
-                try { await closeBotLimitModal(userId, { lottery, betType, canonSet: canonizeItems(parsed.items, betType) }); } catch (e) {}
+                try { await closeBotLimitModal(userId, { lottery, betType, sessionId, canonSet: canonizeItems(parsed.items, betType) }); } catch (e) {}
                 return res.status(400).json({
                     error: maxedNoticeBlock(betType, maxedOverall, limitCheck.exceedData),
                     code: 'EDIT_NOTHING_TO_APPLY'
@@ -3395,7 +3396,7 @@ app.post('/api/bets', async (req, res) => {
                     // Red de seguridad: el atajo de arriba ya corta este caso
                     // antes de ofrecer el modal. Si aun así se llegara aquí, la
                     // apuesta NO se toca (aún no se reembolsó nada): solo avisar.
-                    try { await closeBotLimitModal(userId, { lottery, betType, canonSet: canonizeItems(parsed.items, betType) }); } catch (e) {}
+                    try { await closeBotLimitModal(userId, { lottery, betType, sessionId, canonSet: canonizeItems(parsed.items, betType) }); } catch (e) {}
                     return res.status(400).json({
                         error: maxedNoticeBlock(betType, maxedOverall, freshLimitCheck.exceedData),
                         code: 'EDIT_NOTHING_TO_APPLY'
@@ -3415,7 +3416,7 @@ app.post('/api/bets', async (req, res) => {
                     excludeBetId: betId || null
                 });
                 if (!limitCheckWeb.ok) {
-                    try { await closeBotLimitModal(userId, { lottery, betType, canonSet: canonizeItems(parsed.items, betType) }); } catch (e) {}
+                    try { await closeBotLimitModal(userId, { lottery, betType, sessionId, canonSet: canonizeItems(parsed.items, betType) }); } catch (e) {}
                     try { global.resolvedWebCanon?.delete(Number(userId)); } catch (e) {}
                     const nums = limitCheckWeb.exceeders || [];
                     const typeNoun = (betType === 'fijo' || betType === 'corridos') ? 'número' : (typeof formatBetTypeLabel === 'function' ? formatBetTypeLabel(betType).toLowerCase() : betType);
@@ -3470,7 +3471,7 @@ app.post('/api/bets', async (req, res) => {
                         await killBotPendingsByCanon(userId, cweb, sessionId, betType, lottery);
                     }
                 } catch (e) {}
-                try { await closeBotLimitModal(userId, { lottery, betType, canonSet: cweb }); } catch (e) {}
+                try { await closeBotLimitModal(userId, { lottery, betType, sessionId, canonSet: cweb }); } catch (e) {}
             } else {
                 try {
                     try { global.resolvedBotCanon?.delete(Number(userId)); } catch (e) {}
@@ -3505,7 +3506,7 @@ app.post('/api/bets', async (req, res) => {
                 const fresh = admissibleStateFor(parsed.items, betType, freshLimitCheck.exceedData);
                 const clamped = fresh.clamped;
                 if (clamped.totalCUP <= 0 && clamped.totalUSD <= 0) {
-                    try { await closeBotLimitModal(userId, { lottery, betType, canonSet: canonizeItems(parsed.items, betType) }); } catch (e) {}
+                    try { await closeBotLimitModal(userId, { lottery, betType, sessionId, canonSet: canonizeItems(parsed.items, betType) }); } catch (e) {}
                     try { global.resolvedWebCanon?.delete(Number(userId)); } catch (e) {}
                     return res.status(400).json({ error: '❌ Después del recorte no queda monto válido en la jugada. La apuesta fue cancelada.' });
                 }
@@ -3521,7 +3522,7 @@ app.post('/api/bets', async (req, res) => {
                     excludeBetId: betId || null
                 });
                 if (!limitCheckWeb.ok) {
-                    try { await closeBotLimitModal(userId, { lottery, betType, canonSet: canonizeItems(parsed.items, betType) }); } catch (e) {}
+                    try { await closeBotLimitModal(userId, { lottery, betType, sessionId, canonSet: canonizeItems(parsed.items, betType) }); } catch (e) {}
                     try { global.resolvedWebCanon?.delete(Number(userId)); } catch (e) {}
                     const nums = limitCheckWeb.exceeders || [];
                     const typeNoun = (betType === 'fijo' || betType === 'corridos') ? 'número' : (typeof formatBetTypeLabel === 'function' ? formatBetTypeLabel(betType).toLowerCase() : betType);
@@ -3576,7 +3577,7 @@ app.post('/api/bets', async (req, res) => {
                 totalCUP = clamped.totalCUP;
                 totalUSD = clamped.totalUSD;
                 effectiveRawText = serializeItemsToText(parsed.items, betType);
-                try { await closeBotLimitModal(userId, { lottery, betType, canonSet: canonizeItems(parsed.items, betType) }); } catch (e) {}
+                try { await closeBotLimitModal(userId, { lottery, betType, sessionId, canonSet: canonizeItems(parsed.items, betType) }); } catch (e) {}
             } else if (req.body.omitLimitOverride === true) {
                 // Re-validar límites contra BD actual antes de omitir (evita usar
                 // otrosTotals obsoletos si el bot apostó mientras el modal de la web estaba abierto)
@@ -3614,7 +3615,7 @@ app.post('/api/bets', async (req, res) => {
                     // aviso lo dice. Ocurre antes de tocar saldo y dentro de
                     // withUserBetLock, igual que el resto del flujo de edición.
                     if (betId && existingBet) {
-                        try { await closeBotLimitModal(userId, { lottery, betType, canonSet: canonizeItems(parsed.items, betType) }); } catch (e) {}
+                        try { await closeBotLimitModal(userId, { lottery, betType, sessionId, canonSet: canonizeItems(parsed.items, betType) }); } catch (e) {}
                         try { global.resolvedWebCanon?.delete(Number(userId)); } catch (e) {}
                         await cancelBetAndRefund(existingBet, user);
                         const updatedUser = await getOrCreateUser(parseInt(userId));
@@ -3628,7 +3629,7 @@ app.post('/api/bets', async (req, res) => {
                     }
                     // Apuesta nueva: nunca se descontó saldo, así que no hay nada
                     // que reembolsar y el aviso no lo menciona.
-                    try { await closeBotLimitModal(userId, { lottery, betType, canonSet: canonizeItems(parsed.items, betType) }); } catch (e) {}
+                    try { await closeBotLimitModal(userId, { lottery, betType, sessionId, canonSet: canonizeItems(parsed.items, betType) }); } catch (e) {}
                     try { global.resolvedWebCanon?.delete(Number(userId)); } catch (e) {}
                     return res.status(400).json({ error: `${cancelMsgBase}.` });
                 }
@@ -3644,7 +3645,7 @@ app.post('/api/bets', async (req, res) => {
                     excludeBetId: betId || null
                 });
                 if (!limitCheckWeb.ok) {
-                    try { await closeBotLimitModal(userId, { lottery, betType, canonSet: canonizeItems(parsed.items, betType) }); } catch (e) {}
+                    try { await closeBotLimitModal(userId, { lottery, betType, sessionId, canonSet: canonizeItems(parsed.items, betType) }); } catch (e) {}
                     try { global.resolvedWebCanon?.delete(Number(userId)); } catch (e) {}
                     const nums = limitCheckWeb.exceeders || [];
                     const typeNoun = (betType === 'fijo' || betType === 'corridos') ? 'número' : (typeof formatBetTypeLabel === 'function' ? formatBetTypeLabel(betType).toLowerCase() : betType);

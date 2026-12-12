@@ -155,6 +155,21 @@ if (!global.resolvedBotCanon) global.resolvedBotCanon = new Map();
 bot.localSession = localSession;
 if (!bot.pendingLimitModals) bot.pendingLimitModals = new Map();
 
+// Limpieza periódica (única) de mapas de resolución cruzada y modales pendientes
+const cleanupTimer = setInterval(() => {
+    const now = Date.now();
+    const prune = (map, ttl) => {
+        for (const [key, entry] of map) {
+            const at = Number(entry && entry.at);
+            if (Number.isFinite(at) && now - at > ttl) map.delete(key);
+        }
+    };
+    prune(global.resolvedWebCanon, 5 * 60 * 1000);
+    prune(global.resolvedBotCanon, 5 * 60 * 1000);
+    prune(bot.pendingLimitModals, 30 * 60 * 1000);
+}, 5 * 60 * 1000);
+if (cleanupTimer.unref) cleanupTimer.unref();
+
 // ========== FUNCIÓN PARA VERIFICAR SI UN USUARIO ES ADMIN ==========
 function isAdmin(userId) {
     return ADMIN_IDS.includes(Number(userId));

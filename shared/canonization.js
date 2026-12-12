@@ -13,6 +13,7 @@ function canonizeItems(items, betType) {
         let canon = item.numero;
         if (betType === 'parle') {
             canon = normalizeParleValue(canon);
+            if (canon === null) continue;
         }
         set.add(String(canon));
     }
@@ -25,6 +26,7 @@ function canonizeItemsWithCurrency(items, betType) {
     for (const item of items) {
         let canon = item.numero;
         if (betType === 'parle') canon = normalizeParleValue(canon);
+        if (betType === 'parle' && canon === null) continue;
         const key = String(canon);
         if (!map.has(key)) map.set(key, { cup: false, usd: false });
         const entry = map.get(key);
@@ -41,6 +43,7 @@ function canonizeItemsForCrossResolution(items, betType) {
     for (const item of items) {
         let canon = item.numero;
         if (betType === 'parle') canon = normalizeParleValue(canon);
+        if (betType === 'parle' && canon === null) continue;
         const key = String(canon);
         const itemCup = item.cup !== undefined ? parseFloat(item.cup) : (item.currency === 'CUP' ? parseFloat(item.amount) : 0);
         const itemUsd = item.usd !== undefined ? parseFloat(item.usd) : (item.currency === 'USD' ? parseFloat(item.amount) : 0);
