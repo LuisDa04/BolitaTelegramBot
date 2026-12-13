@@ -142,6 +142,28 @@ if (!global.resolvedBotCanon) global.resolvedBotCanon = new Map();
 bot.localSession = localSession;
 if (!bot.pendingLimitModals) bot.pendingLimitModals = new Map();
 
+function getModalKey(lottery, betType, uid) {
+    return `${lottery}:${betType}:${uid}`;
+}
+
+// Podar entradas de resolución cruzada y modales pendientes abandonados
+const cleanupCrossResolutionTimer = setInterval(() => {
+    const now = Date.now();
+    for (const [key, entry] of (global.resolvedWebCanon?.entries() || [])) {
+        const at = entry?.at;
+        if (Number.isFinite(at) && now - at > 5 * 60 * 1000) global.resolvedWebCanon.delete(key);
+    }
+    for (const [key, entry] of (global.resolvedBotCanon?.entries() || [])) {
+        const at = entry?.at;
+        if (Number.isFinite(at) && now - at > 5 * 60 * 1000) global.resolvedBotCanon.delete(key);
+    }
+    for (const [key, entry] of (bot.pendingLimitModals?.entries() || [])) {
+        const at = entry?.at;
+        if (Number.isFinite(at) && now - at > 30 * 60 * 1000) bot.pendingLimitModals.delete(key);
+    }
+}, 5 * 60 * 1000);
+if (cleanupCrossResolutionTimer && typeof cleanupCrossResolutionTimer.unref === 'function') cleanupCrossResolutionTimer.unref();
+
 // ========== FUNCIONES AUXILIARES PARA CRUCE ==========
 function canonizeItemsSetBot(items = [], betType) {
     const set = new Set();
@@ -3773,10 +3795,11 @@ bot.action('bet_override_accept', async (ctx) => {
     try {
         await ctx.answerCbQuery().catch(() => {});
         const uid = ctx.from.id;
-        if (bot.pendingLimitModals) bot.pendingLimitModals.delete(uid);
+        const overrideCheck = ctx.session?.pendingBetOverride;
+        const modalKey = getModalKey(overrideCheck?.lottery || '', overrideCheck?.betType || '', uid);
+        if (bot.pendingLimitModals) bot.pendingLimitModals.delete(modalKey);
         // Verificar intersección con resuelto desde web (ignorando entradas stale > 5 min)
         try {
-            const overrideCheck = ctx.session?.pendingBetOverride;
             if (overrideCheck) {
                 const c = canonizeItemsSetBot(overrideCheck.items, overrideCheck.betType);
                 const rw = global.resolvedWebCanon?.get(Number(uid));
@@ -3790,7 +3813,7 @@ bot.action('bet_override_accept', async (ctx) => {
                     try { delete ctx.session.lottery; } catch (e) {}
                     try { delete ctx.session.sessionId; } catch (e) {}
                     try { await ctx.deleteMessage(); } catch (e) {}
-                    try { if (bot.pendingLimitModals) bot.pendingLimitModals.delete(uid); } catch (e) {}
+                    try { if (bot.pendingLimitModals) bot.pendingLimitModals.delete(modalKey); } catch (e) {}
                     const msg = buildCrossResolvedMessage(overrideCheck.items, overrideCheck.betType, overrideCheck.exceedData, rw.canonSet);
                     await ctx.reply(msg, getMainKeyboard(ctx)).catch(() => {});
                     return;
@@ -3905,7 +3928,8 @@ bot.action('bet_override_accept', async (ctx) => {
                 });
                 try {
                     if (bot.pendingLimitModals) {
-                        bot.pendingLimitModals.set(uid, {
+                        const newModalKey = getModalKey(lotteryVal || '', betType, uid);
+                        bot.pendingLimitModals.set(newModalKey, {
                             chatId: ctx.chat.id,
                             messageId: ctx.callbackQuery.message.message_id,
                             type: 'bet_override',
@@ -3971,10 +3995,11 @@ bot.action('bet_override_reject', async (ctx) => {
     try {
         await ctx.answerCbQuery().catch(() => {});
         const uid = ctx.from.id;
-        if (bot.pendingLimitModals) bot.pendingLimitModals.delete(uid);
+        const overrideCheck = ctx.session?.pendingBetOverride;
+        const modalKey = getModalKey(overrideCheck?.lottery || '', overrideCheck?.betType || '', uid);
+        if (bot.pendingLimitModals) bot.pendingLimitModals.delete(modalKey);
         // Verificar intersección con resuelto desde web (ignorando entradas stale > 5 min)
         try {
-            const overrideCheck = ctx.session?.pendingBetOverride;
             if (overrideCheck) {
                 const c = canonizeItemsSetBot(overrideCheck.items, overrideCheck.betType);
                 const rw = global.resolvedWebCanon?.get(Number(uid));
@@ -3988,7 +4013,7 @@ bot.action('bet_override_reject', async (ctx) => {
                     try { delete ctx.session.lottery; } catch (e) {}
                     try { delete ctx.session.sessionId; } catch (e) {}
                     try { await ctx.deleteMessage(); } catch (e) {}
-                    try { if (bot.pendingLimitModals) bot.pendingLimitModals.delete(uid); } catch (e) {}
+                    try { if (bot.pendingLimitModals) bot.pendingLimitModals.delete(modalKey); } catch (e) {}
                     const msg = buildCrossResolvedMessage(overrideCheck.items, overrideCheck.betType, overrideCheck.exceedData, rw.canonSet);
                     await ctx.reply(msg, getMainKeyboard(ctx)).catch(() => {});
                     return;
@@ -4073,10 +4098,11 @@ bot.action('bet_maxed_accept', async (ctx) => {
     try {
         await ctx.answerCbQuery().catch(() => {});
         const uid = ctx.from.id;
-        if (bot.pendingLimitModals) bot.pendingLimitModals.delete(uid);
+        const pendingCheck = ctx.session?.pendingMaxedOverride;
+        const modalKey = getModalKey(pendingCheck?.lottery || '', pendingCheck?.betType || '', uid);
+        if (bot.pendingLimitModals) bot.pendingLimitModals.delete(modalKey);
         // Verificar intersección con resuelto desde web (ignorando entradas stale > 5 min)
         try {
-            const pendingCheck = ctx.session?.pendingMaxedOverride;
             if (pendingCheck) {
                 const c = canonizeItemsSetBot(pendingCheck.items, pendingCheck.betType);
                 const rw = global.resolvedWebCanon?.get(Number(uid));
@@ -4090,7 +4116,7 @@ bot.action('bet_maxed_accept', async (ctx) => {
                     try { if (ctx.session) delete ctx.session.lottery; } catch (e) {}
                     try { if (ctx.session) delete ctx.session.sessionId; } catch (e) {}
                     try { await ctx.deleteMessage(); } catch (e) {}
-                    try { if (bot.pendingLimitModals) bot.pendingLimitModals.delete(uid); } catch (e) {}
+                    try { if (bot.pendingLimitModals) bot.pendingLimitModals.delete(modalKey); } catch (e) {}
                     const msg = buildCrossResolvedMessage(pendingCheck.items, pendingCheck.betType, pendingCheck.exceedData, rw.canonSet);
                     await ctx.reply(msg, getMainKeyboard(ctx)).catch(() => {});
                     return;
@@ -4194,10 +4220,11 @@ bot.action('bet_maxed_abort', async (ctx) => {
     try {
         await ctx.answerCbQuery().catch(() => {});
         const uid = ctx.from.id;
-        if (bot.pendingLimitModals) bot.pendingLimitModals.delete(uid);
+        const pendingCheck = ctx.session?.pendingMaxedOverride;
+        const modalKey = getModalKey(pendingCheck?.lottery || '', pendingCheck?.betType || '', uid);
+        if (bot.pendingLimitModals) bot.pendingLimitModals.delete(modalKey);
         // Verificar intersección con resuelto desde web (ignorando entradas stale > 5 min)
         try {
-            const pendingCheck = ctx.session?.pendingMaxedOverride;
             if (pendingCheck) {
                 const c = canonizeItemsSetBot(pendingCheck.items, pendingCheck.betType);
                 const rw = global.resolvedWebCanon?.get(Number(uid));
@@ -4211,7 +4238,7 @@ bot.action('bet_maxed_abort', async (ctx) => {
                     try { if (ctx.session) delete ctx.session.lottery; } catch (e) {}
                     try { if (ctx.session) delete ctx.session.sessionId; } catch (e) {}
                     try { await ctx.deleteMessage(); } catch (e) {}
-                    try { if (bot.pendingLimitModals) bot.pendingLimitModals.delete(uid); } catch (e) {}
+                    try { if (bot.pendingLimitModals) bot.pendingLimitModals.delete(modalKey); } catch (e) {}
                     const msg = buildCrossResolvedMessage(pendingCheck.items, pendingCheck.betType, pendingCheck.exceedData, rw.canonSet);
                     await ctx.reply(msg, getMainKeyboard(ctx)).catch(() => {});
                     return;
@@ -8092,7 +8119,8 @@ bot.on(message('text'), async (ctx) => {
                     });
                     try {
                         if (bot.pendingLimitModals) {
-                            bot.pendingLimitModals.set(uid, {
+                            const modalKey = getModalKey(session.lottery || '', betType, uid);
+                            bot.pendingLimitModals.set(modalKey, {
                                 chatId: ctx.chat.id,
                                 messageId: sentMaxed.message_id,
                                 type: 'bet_maxed',
@@ -8142,7 +8170,8 @@ bot.on(message('text'), async (ctx) => {
                     });
                     try {
                         if (bot.pendingLimitModals) {
-                            bot.pendingLimitModals.set(uid, {
+                            const modalKey = getModalKey(session.lottery || '', betType, uid);
+                            bot.pendingLimitModals.set(modalKey, {
                                 chatId: ctx.chat.id,
                                 messageId: sentOverride.message_id,
                                 type: 'bet_override',
